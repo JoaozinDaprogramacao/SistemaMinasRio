@@ -16,7 +16,7 @@
 // =====================================================================
 
 if (!defined('FIN_VERSAO_ESQUEMA')) {
-    define('FIN_VERSAO_ESQUEMA', 7);
+    define('FIN_VERSAO_ESQUEMA', 8);
 }
 
 class FinErro extends Exception
@@ -167,6 +167,7 @@ function fin_esquema($pdo)
         if ($versao < 5) fin_migracao_5($pdo);
         if ($versao < 6) fin_migracao_6($pdo);
         if ($versao < 7) fin_migracao_7($pdo);
+        if ($versao < 8) fin_migracao_8($pdo);
         if ($versao < FIN_VERSAO_ESQUEMA) {
             fin_q($pdo, "REPLACE INTO fin_meta (chave, valor) VALUES ('versao_esquema', ?)", [FIN_VERSAO_ESQUEMA]);
         }
@@ -440,6 +441,24 @@ function fin_migracao_7($pdo)
             $liga->execute([array_shift($itens[$chave]), $d['id']]);
         }
     }
+}
+
+// Categoria de Contas a Pagar das compras de material. Criada se não existir
+// (entra como custo na DRE). Retorna o id.
+function fin_categoria_compra($pdo)
+{
+    $id = (int) fin_q($pdo, "SELECT id FROM categorias_pagar WHERE nome = 'Fornecedor / Compra' ORDER BY id LIMIT 1")->fetchColumn();
+    if ($id) return $id;
+    fin_q($pdo, "INSERT INTO categorias_pagar (nome, grupo_dre) VALUES ('Fornecedor / Compra', 'custo')");
+    return (int) $pdo->lastInsertId();
+}
+
+// Compras de material eram lançadas em Contas a Pagar sem categoria e não
+// apareciam no filtro "Fornecedor / Compra" nem como custo na DRE.
+function fin_migracao_8($pdo)
+{
+    $id = fin_categoria_compra($pdo);
+    fin_q($pdo, "UPDATE pagar SET categoria_pagar = ? WHERE referencia = 'Compra' AND (categoria_pagar IS NULL OR categoria_pagar = 0)", [$id]);
 }
 
 // Pagamentos de contas a pagar antigos sempre geraram uma linha de débito no extrato

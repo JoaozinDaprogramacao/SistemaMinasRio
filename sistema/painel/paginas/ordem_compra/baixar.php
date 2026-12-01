@@ -67,7 +67,7 @@ if(@count($res1) > 0){
 
 $descricao = 'Compra: ('.$id.')';
 
-$pdo->query("INSERT INTO pagar SET descricao = '$descricao', valor = '$valor', vencimento = curDate(), data_lanc = curDate(), data_pgto = curDate(), usuario_lanc = '$id_usuario', arquivo = 'sem-foto.png', pago = 'Sim', usuario_pgto = '$id_usuario', referencia = 'Compra', hora = curTime(), forma_pgto = '$forma_pgto', desconto = '$desconto', frete = '$frete', tipo_desconto = '$tipo_desconto', subtotal = '$valor', caixa = '$id_caixa', id_compra = '$id', fornecedor = '$fornecedor'");
+$pdo->query("INSERT INTO pagar SET descricao = '$descricao', valor = '$valor', vencimento = curDate(), data_lanc = curDate(), data_pgto = curDate(), usuario_lanc = '$id_usuario', arquivo = 'sem-foto.png', pago = 'Sim', usuario_pgto = '$id_usuario', referencia = 'Compra', hora = curTime(), forma_pgto = '$forma_pgto', desconto = '$desconto', frete = '$frete', tipo_desconto = '$tipo_desconto', subtotal = '$valor', caixa = '$id_caixa', id_compra = '$id', fornecedor = '$fornecedor', categoria_pagar = (SELECT id FROM categorias_pagar WHERE nome = 'Fornecedor / Compra' ORDER BY id LIMIT 1)");
 $id_venda = $pdo->lastInsertId();
 
 //buscar os itens do orçamento para converter em itens venda

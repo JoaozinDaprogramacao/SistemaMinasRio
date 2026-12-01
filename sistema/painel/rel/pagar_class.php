@@ -9,17 +9,25 @@ seguranca_exigir_login();
 
 
 
-$dataInicial = $_POST['dataInicial'];
-$dataFinal = $_POST['dataFinal'];
-$tipo_data = $_POST['tipo_data'];
-$atacadista = $_POST['atacadista'];
-$formaPGTO = $_POST['formaPGTO'];
-$filtro = $_POST['pago'];
-$funcionario = $_POST['funcionario'];
-$cargo = $_POST['cargo'];
-
-
-$url_pdf = $url_sistema . "painel/rel/pagar.php?dataInicial=$dataInicial&dataFinal=$dataFinal&tipo_data=$tipo_data&atacadista=$atacadista&formaPGTO=$formaPGTO&funcionario=$funcionario&cargo=$cargo&pago=$filtro&mostrar_registros=$mostrar_registros&id_usuario=$id_usuario&token=" . seguranca_token_rel();
+// Os filtros chegam pela URL (botão PDF de Contas a Pagar) e são repassados
+// iguais para rel/pagar.php, que aplica as mesmas regras da tela.
+$r = function ($k) { return (string) ($_REQUEST[$k] ?? ''); };
+$params = [
+	'card' => $r('card'),
+	'dataInicial' => $r('dataInicial'),
+	'dataFinal' => $r('dataFinal'),
+	'tipo_data' => $r('tipo_data'),
+	'fornecedor' => $r('fornecedor'),
+	'forma_pgto' => $r('forma_pgto'),
+	'funcionario' => $r('funcionario'),
+	'categoria' => $r('categoria'),
+	'centro' => $r('centro'),
+	'status' => $r('status'),
+	'mostrar_registros' => $mostrar_registros,
+	'id_usuario' => $id_usuario,
+	'token' => seguranca_token_rel(),
+];
+$url_pdf = $url_sistema . "painel/rel/pagar.php?" . http_build_query($params);
 $html = file_get_contents($url_pdf);
 
 //CARREGAR DOMPDF

@@ -8,62 +8,48 @@ require_once(__DIR__ . "/../seguranca.php");
 seguranca_exigir_login_ou_token();
 require_once("data_formatada.php");
 
-$dataInicial = $_GET['dataInicial'];
-$dataFinal = $_GET['dataFinal'];
-$pago = $_GET['pago'];
-$tipo_data = $_GET['tipo_data'];
-$atacadista = $_GET['atacadista']; // Novo filtro
-$formaPGTO = $_GET['formaPGTO']; // Novo filtro
-$funcionario = $_GET['funcionario']; // Novo filtro
-$cargo = $_GET['cargo']; // Novo filtro
-$mostrar_registros = $_GET['mostrar_registros'];
-$id_usuario = $_GET['id_usuario'];
+require_once(__DIR__ . "/../funcoes/financeiro.php");
+require_once(__DIR__ . "/../paginas/pagar/filtros_sql.php");
 
-$mostrar_registros = $_GET['mostrar_registros'];
-$id_usuario = $_GET['id_usuario'];
+$mostrar_registros = (string) @$_GET['mostrar_registros'];
+$id_usuario = (int) @$_GET['id_usuario'];
 
-$dataInicialF = implode('/', array_reverse(@explode('-', $dataInicial)));
-$dataFinalF = implode('/', array_reverse(@explode('-', $dataFinal)));
+// Mesmos filtros da tela de Contas a Pagar
+$fil = pagar_filtros($pdo, [
+	'card' => @$_GET['card'],
+	'dataInicial' => @$_GET['dataInicial'],
+	'dataFinal' => @$_GET['dataFinal'],
+	'tipo_data' => @$_GET['tipo_data'],
+	'fornecedor' => @$_GET['fornecedor'],
+	'forma_pgto' => @$_GET['forma_pgto'],
+	'funcionario' => @$_GET['funcionario'],
+	'categoria' => @$_GET['categoria'],
+	'centro' => @$_GET['centro'],
+	'status' => @$_GET['status'],
+], $mostrar_registros, $id_usuario);
+$dataInicial = $fil['dataInicial'];
+$dataFinal = $fil['dataFinal'];
+$tipo_data = $fil['tipo_data'];
 
-$texto_pago = "";
-if($pago == 'Sim'){
-	$texto_pago = ' PAGAS';
-}	
+$dataInicialF = implode('/', array_reverse(explode('-', $dataInicial)));
+$dataFinalF = implode('/', array_reverse(explode('-', $dataFinal)));
 
-if($pago == 'Não'){
-	$texto_pago = ' PENDENTES';
-}	
+$textos_situacao = [
+	'Vencidas' => ' VENCIDAS', 'AVencer' => ' A VENCER', 'Pagas' => ' PAGAS',
+	'aberto' => ' EM ABERTO', 'vencido' => ' VENCIDAS', 'parcial' => ' PAGAS EM PARTE', 'pago' => ' PAGAS',
+];
+$texto_pago = $textos_situacao[$fil['card']] ?? ($textos_situacao[$fil['status']] ?? '');
 
-if($pago == 'Vencidas'){
-	$texto_pago = ' VENCIDAS';
-}	
+$textos_tipo_data = ['vencimento' => 'Data de Vencimento', 'data_lanc' => 'Data de Lançamento', 'data_pgto' => 'Data de Pagamento'];
+$texto_tipo_data = $textos_tipo_data[$tipo_data];
 
-
-if($tipo_data == ""){
-	$tipo_data = "vencimento";
-}
-
-if($tipo_data == 'data_lanc'){
-	$texto_tipo_data = 'Data de Lançamento';
-}	
-
-if($tipo_data == 'data_pgto'){
-	$texto_tipo_data = 'Data de Pagamento';
-}	
-
-if($tipo_data == 'vencimento'){
-	$texto_tipo_data = 'Data de Vencimento';
-}	
-
-
-$datas = "";
-if($dataInicial == $dataFinal){
-	$datas = $dataInicialF;
-}else{
-	$datas = $dataInicialF.' à '.$dataFinalF;
-}
-
+$datas = ($dataInicial == $dataFinal) ? $dataInicialF : $dataInicialF.' à '.$dataFinalF;
 $texto_filtro = $texto_tipo_data.' : '.$datas;
+
+$nome_categoria_filtro = $fil['categoria'] ? (string) fin_q($pdo, "SELECT nome FROM categorias_pagar WHERE id = ?", [$fil['categoria']])->fetchColumn() : '';
+if ($nome_categoria_filtro !== '') {
+	$texto_filtro .= ' | Categoria: '.$nome_categoria_filtro;
+}
 
 ?>
 
@@ -171,47 +157,7 @@ $pendentes = 0;
 $pagas = 0;
 
 
-// Consulta base
-$sql = "SELECT * FROM pagar WHERE 1";
-
-// Filtro por data e status de pagamento
-if ($mostrar_registros == 'Não') {
-    if ($pago == 'Vencidas') {
-        $sql .= " AND vencimento < curDate() AND pago != 'Sim' AND usuario_lanc = '$id_usuario'";
-    } else {
-        $sql .= " AND $tipo_data >= '$dataInicial' AND $tipo_data <= '$dataFinal' AND pago LIKE '%$pago%' AND usuario_lanc = '$id_usuario'";
-    }
-} else {
-    if ($pago == 'Vencidas') {
-        $sql .= " AND vencimento < curDate() AND pago != 'Sim'";
-    } else {
-        $sql .= " AND $tipo_data >= '$dataInicial' AND $tipo_data <= '$dataFinal' AND pago LIKE '%$pago%'";
-    }
-}
-
-// Filtro por atacadista
-if (!empty($atacadista)) {
-    $sql .= " AND cliente = '$atacadista'";
-}
-
-// Filtro por forma de pagamento
-if (!empty($formaPGTO)) {
-    $sql .= " AND forma_pgto = '$formaPGTO'";
-}
-
-if (!empty($funcionario)) {
-    $sql .= " AND funcionario = '$funcionario'";
-}
-
-if ($cargo != '') {
-    $sql .= " AND cargo = '$cargo'";
-}
-
-// Ordenação
-$sql .= " ORDER BY id DESC";
-
-// Executar a consulta
-$query = $pdo->query($sql);
+$query = $pdo->query("SELECT t.* {$fil['select']} {$fil['from']} {$fil['where']} {$fil['where_card']} {$fil['ordem']}");
 $res = $query->fetchAll(PDO::FETCH_ASSOC);
 $linhas = @count($res);
 
@@ -239,7 +185,8 @@ for($i=0; $i<$linhas; $i++){
 	$subtotal = $res[$i]['subtotal'];
 	$usuario_lanc = $res[$i]['usuario_lanc'];
 	$usuario_pgto = $res[$i]['usuario_pgto'];
-	$pago = $res[$i]['pago'];
+	$pago = $res[$i]['pago'] ?: 'Não';
+	$valor_restante = $res[$i]['valor_restante'] ?? $valor;
 
 	$vencimentoF = implode('/', array_reverse(@explode('-', $vencimento)));
 	$data_pgtoF = implode('/', array_reverse(@explode('-', $data_pgto)));
@@ -306,6 +253,12 @@ if($pago == 'Sim'){
 	$classe_pago = 'verde.jpg';
 	$pagas += 1;
 	$total_pagas += $subtotal;
+}else if($pago == 'Parcial'){
+	// Pago em parte: o já pago conta em pagas e só o que falta em pendentes
+	$classe_pago = 'vermelho.jpg';
+	$pendentes += 1;
+	$total_pendentes += $valor_restante;
+	$total_pagas += max(0, $subtotal - $valor_restante);
 }else{
 	$classe_pago = 'vermelho.jpg';
 	$pendentes += 1;
@@ -365,41 +318,14 @@ $taxa_conta = $taxa_pgto * $valor / 100;
 
 
 
-$tab = '';
 $nome_pessoa = '';
-$telefone_pessoa = '';
-$pix_pessoa = '';
-$tipo_pessoa = 'Pessoa';
-if($fornecedor != 0 || $funcionario != 0){
-	if($fornecedor != 0){
-		$tab = 'fornecedores';
-		$id_pessoa = $fornecedor;
-		$tipo_pessoa = 'Fornecedor';
-	}
-
-	if($funcionario != 0){
-		$tab = 'usuarios';
-		$id_pessoa = $funcionario;
-		$tipo_pessoa = 'Funcionário';
-	}
-
-	//nome pessoa
-	$query2 = $pdo->query("SELECT * FROM $tab where id = '$id_pessoa'");
-	$res2 = $query2->fetchAll(PDO::FETCH_ASSOC);
-	$total_reg2 = @count($res2);
-	if($total_reg2 > 0){
-			$nome_pessoa = $res2[0]['nome'];
-			$telefone_pessoa = $res2[0]['telefone'];
-			$pix_pessoa = $res2[0]['pix'];
-
-	}else{
-		$nome_pessoa = '';
-		$telefone_pessoa = '';
-		$pix_pessoa = '';
-	}
-
-
-	}
+if($fornecedor != 0){
+	$nome_pessoa = (string) fin_q($pdo, "SELECT nome_atacadista FROM fornecedores WHERE id = ?", [$fornecedor])->fetchColumn();
+}else if($funcionario != 0){
+	$nome_pessoa = (string) fin_q($pdo, "SELECT nome FROM funcionarios WHERE id = ?", [$funcionario])->fetchColumn();
+}
+$descricao = fin_e($descricao);
+$nome_pessoa = fin_e($nome_pessoa);
 
   	 ?>
 
