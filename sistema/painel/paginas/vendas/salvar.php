@@ -181,7 +181,7 @@ try {
         usuario_pgto = :usuario_pgto, pago = :pago, forma_pgto = :forma_pgto, frequencia = 0, referencia = 'Venda',
         id_ref = :id_ref, frete = :frete, desconto = :desconto, tipo_desconto = :tipo_desconto, troco = :troco,
         valor_restante = :valor_restante, forma_pgto_restante = :forma_pgto_restante, data_restante = :data_restante,
-        hora = curTime(), id_venda_real = :id_venda_real";
+        hora = curTime(), id_venda_real = :id_venda_real, categoria_receber = :categoria";
     $comuns = [
         ':cliente' => $cliente,
         ':usuario_lanc' => $id_usuario,
@@ -193,6 +193,7 @@ try {
         ':forma_pgto_restante' => $valor_restante > 0 ? $forma_pgto2 : null,
         ':data_restante' => $parcelas ? $parcelas[0]['vencimento'] : null,
         ':id_venda_real' => $id_venda_real,
+        ':categoria' => fin_categoria_venda($pdo),
     ];
     $id_receber_principal = 0;
 

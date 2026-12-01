@@ -66,7 +66,7 @@ if(@count($res1) > 0){
 
 $descricao = 'Venda: '.$tipo.' ('.$id.')';
 
-$pdo->query("INSERT INTO receber SET descricao = '$descricao', valor = '$valor', vencimento = curDate(), data_lanc = curDate(), data_pgto = curDate(), usuario_lanc = '$usuario', arquivo = 'sem-foto.png', pago = 'Sim', usuario_pgto = '$id_usuario', cliente = '$cliente', referencia = 'Venda', hora = curTime(), forma_pgto = '$forma_pgto', desconto = '$desconto', troco = '0', frete = '$frete', tipo_desconto = '$tipo_desconto', subtotal = '$valor', caixa = '$id_caixa', id_orcamento = '$id'");
+$pdo->query("INSERT INTO receber SET descricao = '$descricao', valor = '$valor', vencimento = curDate(), data_lanc = curDate(), data_pgto = curDate(), usuario_lanc = '$usuario', arquivo = 'sem-foto.png', pago = 'Sim', usuario_pgto = '$id_usuario', cliente = '$cliente', referencia = 'Venda', hora = curTime(), forma_pgto = '$forma_pgto', desconto = '$desconto', troco = '0', frete = '$frete', tipo_desconto = '$tipo_desconto', subtotal = '$valor', caixa = '$id_caixa', id_orcamento = '$id', categoria_receber = (SELECT id FROM categorias_receber WHERE nome = 'Venda de Mercadorias' ORDER BY id LIMIT 1)");
 $id_venda = $pdo->lastInsertId();
 
 //buscar os itens do orçamento para converter em itens venda

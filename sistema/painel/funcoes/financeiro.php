@@ -16,7 +16,7 @@
 // =====================================================================
 
 if (!defined('FIN_VERSAO_ESQUEMA')) {
-    define('FIN_VERSAO_ESQUEMA', 8);
+    define('FIN_VERSAO_ESQUEMA', 9);
 }
 
 class FinErro extends Exception
@@ -168,6 +168,7 @@ function fin_esquema($pdo)
         if ($versao < 6) fin_migracao_6($pdo);
         if ($versao < 7) fin_migracao_7($pdo);
         if ($versao < 8) fin_migracao_8($pdo);
+        if ($versao < 9) fin_migracao_9($pdo);
         if ($versao < FIN_VERSAO_ESQUEMA) {
             fin_q($pdo, "REPLACE INTO fin_meta (chave, valor) VALUES ('versao_esquema', ?)", [FIN_VERSAO_ESQUEMA]);
         }
@@ -459,6 +460,26 @@ function fin_migracao_8($pdo)
 {
     $id = fin_categoria_compra($pdo);
     fin_q($pdo, "UPDATE pagar SET categoria_pagar = ? WHERE referencia = 'Compra' AND (categoria_pagar IS NULL OR categoria_pagar = 0)", [$id]);
+}
+
+// Categoria de Contas a Receber das vendas (PDV, romaneio de venda, orçamento).
+// Criada se não existir. Retorna o id.
+function fin_categoria_venda($pdo)
+{
+    $id = (int) fin_q($pdo, "SELECT id FROM categorias_receber WHERE nome = 'Venda de Mercadorias' ORDER BY id LIMIT 1")->fetchColumn();
+    if ($id) return $id;
+    fin_q($pdo, "INSERT INTO categorias_receber (nome, grupo_dre, protegida) VALUES ('Venda de Mercadorias', 'receita', 1)");
+    return (int) $pdo->lastInsertId();
+}
+
+// Vendas eram lançadas em Contas a Receber sem categoria (só as anteriores à
+// migração 1 tinham sido marcadas) e ficavam fora do filtro e da receita na DRE.
+function fin_migracao_9($pdo)
+{
+    $id = fin_categoria_venda($pdo);
+    fin_q($pdo, "UPDATE receber SET categoria_receber = ?
+        WHERE (categoria_receber IS NULL OR categoria_receber = 0)
+          AND (referencia IN ('Venda', 'Romaneio Venda') OR id_romaneio > 0)", [$id]);
 }
 
 // Pagamentos de contas a pagar antigos sempre geraram uma linha de débito no extrato
@@ -967,6 +988,10 @@ function fin_sincronizar_titulo($pdo, $tipo, $where, array $params, array $dados
     $valor = round((float) $dados['valor'], 2);
 
     $inserir = function () use ($pdo, $c, $dados) {
+        // Título a receber gerado por documento (romaneio de venda) é venda
+        if ($c['tabela'] === 'receber' && empty($dados['categoria_receber'])) {
+            $dados['categoria_receber'] = fin_categoria_venda($pdo);
+        }
         $dados += ['pago' => 'Não', 'usuario_pgto' => 0, 'subtotal' => $dados['valor'], 'hora' => date('H:i:s'), 'frequencia' => 0];
         $sets = implode(', ', array_map(fn($k) => "`$k` = :$k", array_keys($dados)));
         $p = [];

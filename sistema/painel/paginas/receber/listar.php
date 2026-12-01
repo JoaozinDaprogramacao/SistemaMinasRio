@@ -8,38 +8,23 @@ seguranca_exigir_acesso(['receber', 'clientes']);
 require_once("../../verificar.php");
 require_once(__DIR__ . "/../../funcoes/financeiro.php");
 
-$filtro = $_POST['p1'] ?? '';
-$dataInicial = fin_data_valida($_POST['p2'] ?? '') ? $_POST['p2'] : date('Y-m-01');
-$dataFinal = fin_data_valida($_POST['p3'] ?? '') ? $_POST['p3'] : date('Y-m-t');
-$tipo_data = in_array($_POST['p4'] ?? '', ['vencimento', 'data_lanc', 'data_pgto'], true) ? $_POST['p4'] : 'vencimento';
-$cliente = (int) ($_POST['p5'] ?? 0);
-$forma = (int) ($_POST['p6'] ?? 0);
-$tipo_conta = $_POST['p7'] ?? '';
-$categoria = (int) ($_POST['p8'] ?? 0);
-$status = $_POST['p9'] ?? '';
-$centro = (int) ($_POST['p10'] ?? 0);
-
-$where = ["t.$tipo_data BETWEEN :ini AND :fim", "COALESCE(t.cancelada, '') <> 'Sim'"];
-$p = [':ini' => $dataInicial, ':fim' => $dataFinal];
-if ($mostrar_registros == 'Não') { $where[] = "t.usuario_lanc = :usu"; $p[':usu'] = $id_usuario; }
-if ($cliente) { $where[] = "t.cliente = :cli"; $p[':cli'] = $cliente; }
-if ($forma) { $where[] = "t.forma_pgto = :forma"; $p[':forma'] = $forma; }
-if ($tipo_conta !== '') { $where[] = "pl.nome = :plano"; $p[':plano'] = $tipo_conta; }
-if ($categoria) { $where[] = "t.categoria_receber = :cat"; $p[':cat'] = $categoria; }
-if ($centro) { $where[] = "t.centro_custo = :cc"; $p[':cc'] = $centro; }
-$pago = "COALESCE(NULLIF(t.pago, ''), 'Não')";
-if ($status === 'aberto') $where[] = "$pago IN ('Não', 'Parcial')";
-if ($status === 'pago') $where[] = "$pago = 'Sim'";
-if ($status === 'parcial') $where[] = "$pago = 'Parcial'";
-if ($status === 'vencido') $where[] = "$pago IN ('Não', 'Parcial') AND t.vencimento < curDate()";
-
-$from = " FROM receber t
-    LEFT JOIN romaneio_venda r ON t.id_romaneio = r.id
-    LEFT JOIN planos_pgto pl ON r.plano_pgto = pl.id
-    LEFT JOIN clientes c ON c.id = t.cliente
-    LEFT JOIN categorias_receber cr ON cr.id = t.categoria_receber
-    LEFT JOIN centros_custo cc ON cc.id = t.centro_custo
-    WHERE " . implode(' AND ', $where);
+require_once(__DIR__ . "/filtros_sql.php");
+$fil = receber_filtros([
+    'card'        => $_POST['p1'] ?? '',
+    'dataInicial' => $_POST['p2'] ?? '',
+    'dataFinal'   => $_POST['p3'] ?? '',
+    'tipo_data'   => $_POST['p4'] ?? '',
+    'cliente'     => $_POST['p5'] ?? 0,
+    'forma_pgto'  => $_POST['p6'] ?? 0,
+    'tipo_conta'  => $_POST['p7'] ?? '',
+    'categoria'   => $_POST['p8'] ?? 0,
+    'status'      => $_POST['p9'] ?? '',
+    'centro'      => $_POST['p10'] ?? 0,
+], $mostrar_registros, $id_usuario);
+$tipo_data = $fil['tipo_data'];
+$pago = $fil['pago'];
+$from = $fil['from'];
+$p = $fil['params'];
 
 $tot = fin_q($pdo, "SELECT
     SUM(CASE WHEN t.vencimento < curDate() AND $pago = 'Não' THEN t.valor
@@ -53,12 +38,8 @@ $tot = fin_q($pdo, "SELECT
 $fmt = fn($v) => number_format((float) $v, 2, ',', '.');
 $total_liquido = (float) $tot['total_bruto'] - (float) $tot['desc_total'] + (float) $tot['acres_total'];
 
-$ordem = "ORDER BY CASE WHEN $pago IN ('Não','Parcial') AND t.vencimento < curDate() THEN 1
-                        WHEN $pago IN ('Não','Parcial') THEN 2 ELSE 3 END, t.vencimento";
-$where_filtro = '';
-if ($filtro == 'Vencidas') $where_filtro = " AND t.vencimento < curDate() AND $pago IN ('Não','Parcial')";
-if ($filtro == 'Recebidas') { $where_filtro = " AND $pago = 'Sim'"; $ordem = "ORDER BY t.data_pgto DESC"; }
-if ($filtro == 'AVencer') $where_filtro = " AND t.vencimento >= curDate() AND $pago IN ('Não','Parcial')";
+$ordem = $fil['ordem'];
+$where_filtro = $fil['where_card'];
 
 $res = fin_q($pdo, "SELECT t.*, $pago AS pago_n, pl.nome nome_plano, r.id id_venda, c.nome nome_cliente, c.forma_pagamento pgto_padrao,
     cr.nome nome_categoria, cc.nome nome_centro $from $where_filtro $ordem", $p)->fetchAll(PDO::FETCH_ASSOC);
