@@ -9,76 +9,42 @@ seguranca_exigir_acesso(['pagar']);
 require_once("../../verificar.php");
 require_once(__DIR__ . "/../../funcoes/financeiro.php");
 
-$sql_usuario_lanc = ($mostrar_registros == 'Não') ? " AND t.usuario_lanc = '$id_usuario'" : " ";
-
 $data_hoje = date('Y-m-d');
-$mes_atual = date('m');
-$ano_atual = date('Y');
-$data_inicio_mes = $ano_atual . "-" . $mes_atual . "-01";
-
-if (in_array($mes_atual, ['04', '06', '09', '11'])) {
-    $data_final_mes = $ano_atual . '-' . $mes_atual . '-30';
-} else if ($mes_atual == '02') {
-    $data_final_mes = (date('L', mktime(0, 0, 0, 1, 1, $ano_atual)) == 1) ? $ano_atual . '-02-29' : $ano_atual . '-02-28';
-} else {
-    $data_final_mes = $ano_atual . '-' . $mes_atual . '-31';
-}
-
-$filtro      = @$_POST['p1'];
-$dataInicial = fin_data_valida(@$_POST['p2']) ? $_POST['p2'] : $data_inicio_mes;
-$dataFinal   = fin_data_valida(@$_POST['p3']) ? $_POST['p3'] : $data_final_mes;
-$tipo_data   = in_array(@$_POST['p4'], ['vencimento', 'data_lanc', 'data_pgto'], true) ? $_POST['p4'] : 'vencimento';
-$atacadista  = @$_POST['p5'];
-$forma_pgto  = @$_POST['p6'];
-$funcionario = @$_POST['p7'];
-$categoria   = @$_POST['p8'];
-
-$sql_fornecedor  = !empty($atacadista)  ? " AND t.fornecedor = '" . (int) $atacadista . "'"   : "";
-$sql_pgto        = !empty($forma_pgto)  ? " AND t.forma_pgto = '" . (int) $forma_pgto . "'"   : "";
-$sql_funcionario = !empty($funcionario) ? " AND t.funcionario = '" . (int) $funcionario . "'" : "";
-$centro_filtro   = (int) ($_POST['p9'] ?? 0);
-$status_filtro   = $_POST['p10'] ?? '';
-$sql_centro      = $centro_filtro ? " AND t.centro_custo = '$centro_filtro'" : "";
-
-// Garante estrutura de categorias (auto-migração)
-require_once("../categorias_pagar/funcoes.php");
-$id_categoria_romaneio = garantir_categoria_romaneio($pdo);
 
 $col_check = $pdo->query("SELECT COUNT(*) as n FROM INFORMATION_SCHEMA.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pagar' AND COLUMN_NAME = 'categoria_pagar'")->fetch(PDO::FETCH_ASSOC);
 if (!$col_check || $col_check['n'] == 0) {
     $pdo->query("ALTER TABLE `pagar` ADD COLUMN `categoria_pagar` INT(11) DEFAULT NULL");
 }
-$tem_categorias = true;
+
+// Garante estrutura de categorias (auto-migração)
+require_once(__DIR__ . "/filtros_sql.php");
+$id_categoria_romaneio = garantir_categoria_romaneio($pdo);
 
 // Normaliza lançamentos antigos de romaneio que ficaram sem a categoria marcada
 $pdo->query("UPDATE pagar SET categoria_pagar = '$id_categoria_romaneio'
     WHERE id_romaneio > 0 AND (categoria_pagar IS NULL OR categoria_pagar = 0)");
 
-// A categoria "Romaneio" é dinâmica (cadastrada em Categorias Despesas), mas sempre existe.
-// Ao selecioná-la, mostramos os lançamentos vinculados a um romaneio (id_romaneio preenchido),
-// e não apenas os que tiverem o campo categoria_pagar marcado manualmente.
-if (!empty($categoria) && (int) $categoria === $id_categoria_romaneio) {
-    $sql_categoria = " AND t.id_romaneio > 0";
-} else {
-    $sql_categoria = ($tem_categorias && !empty($categoria)) ? " AND t.categoria_pagar = '" . (int) $categoria . "'" : "";
-}
-
-$join_categoria = " LEFT JOIN categorias_pagar cp ON t.categoria_pagar = cp.id LEFT JOIN centros_custo ccu ON ccu.id = t.centro_custo ";
-$sel_categoria  = ", cp.nome as nome_categoria, ccu.nome as nome_centro";
-$pode_estornar  = fin_pode_estornar();
-
-// Normaliza pago vazio/NULL como 'Não' (registros antigos ficaram sem o valor padrão preenchido)
-$pago_norm = "COALESCE(NULLIF(t.pago, ''), 'Não')";
-$sql_status = '';
-if ($status_filtro === 'aberto')  $sql_status = " AND $pago_norm IN ('Não','Parcial')";
-if ($status_filtro === 'vencido') $sql_status = " AND $pago_norm IN ('Não','Parcial') AND t.vencimento < curDate()";
-if ($status_filtro === 'parcial') $sql_status = " AND $pago_norm = 'Parcial'";
-if ($status_filtro === 'pago')    $sql_status = " AND $pago_norm = 'Sim'";
-$base_from  = " FROM $tabela t $join_categoria ";
-$base_where = " WHERE t.$tipo_data >= '$dataInicial' AND t.$tipo_data <= '$dataFinal'
-                $sql_usuario_lanc $sql_fornecedor $sql_pgto $sql_funcionario $sql_categoria $sql_centro $sql_status ";
-
+$fil = pagar_filtros($pdo, [
+    'card'        => @$_POST['p1'],
+    'dataInicial' => @$_POST['p2'],
+    'dataFinal'   => @$_POST['p3'],
+    'tipo_data'   => @$_POST['p4'],
+    'fornecedor'  => @$_POST['p5'],
+    'forma_pgto'  => @$_POST['p6'],
+    'funcionario' => @$_POST['p7'],
+    'categoria'   => @$_POST['p8'],
+    'centro'      => @$_POST['p9'],
+    'status'      => @$_POST['p10'],
+], $mostrar_registros, $id_usuario);
+$tipo_data     = $fil['tipo_data'];
+$pago_norm     = $fil['pago_norm'];
+$sel_categoria = $fil['select'];
+$base_from     = $fil['from'];
+$base_where    = $fil['where'];
+$where_filtro  = $fil['where_card'];
+$ordem         = $fil['ordem'];
+$pode_estornar = fin_pode_estornar();
 
 
 // Totais para os cards (query única)
@@ -106,23 +72,6 @@ $total_acrescimoF = number_format($res_totais['acres_total'] ?? 0, 2, ',', '.');
 
 $total_liquido  = (($res_totais['total_bruto'] ?? 0) - ($res_totais['desc_total'] ?? 0)) + ($res_totais['acres_total'] ?? 0);
 $total_liquidoF = number_format($total_liquido, 2, ',', '.');
-
-// Ordenação inteligente: vencidas/parcial vencida primeiro, depois a vencer, depois pagas
-$ordem = "ORDER BY CASE
-            WHEN $pago_norm IN ('Não','Parcial') AND t.vencimento < curDate() THEN 1
-            WHEN $pago_norm IN ('Não','Parcial') AND t.vencimento >= curDate() THEN 2
-            ELSE 3 END ASC, t.vencimento ASC";
-
-$where_filtro = "";
-if ($filtro == 'Vencidas') {
-    $where_filtro = " AND t.vencimento < curDate() AND $pago_norm IN ('Não','Parcial')";
-    $ordem = "ORDER BY t.vencimento ASC";
-} else if ($filtro == 'Pagas') {
-    $where_filtro = " AND $pago_norm = 'Sim'";
-    $ordem = "ORDER BY t.data_pgto DESC";
-} else if ($filtro == 'AVencer') {
-    $where_filtro = " AND t.vencimento >= curDate() AND $pago_norm IN ('Não','Parcial')";
-}
 
 $query = $pdo->query("SELECT t.* $sel_categoria $base_from $base_where $where_filtro $ordem");
 $res = $query->fetchAll(PDO::FETCH_ASSOC);
