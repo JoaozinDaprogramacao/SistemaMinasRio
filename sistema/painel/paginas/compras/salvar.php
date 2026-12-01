@@ -97,7 +97,8 @@ try {
 		data_lanc = curDate(), data_pgto = :data_pgto, usuario_lanc = :usuario_lanc, usuario_pgto = :usuario_pgto,
 		arquivo = 'sem-foto.png', pago = :pago, fornecedor = :fornecedor, funcionario = 0, referencia = 'Compra',
 		id_ref = :id_ref, hora = curTime(), forma_pgto = :forma_pgto, desconto = :desconto, frete = :frete,
-		tipo_desconto = :tipo_desconto, valor_restante = :valor_restante, caixa = :caixa, frequencia = 0";
+		tipo_desconto = :tipo_desconto, valor_restante = :valor_restante, caixa = :caixa, frequencia = 0,
+		categoria_pagar = :categoria";
 	$comuns = [
 		':usuario_lanc' => $id_usuario,
 		':fornecedor' => $fornecedor,
@@ -105,6 +106,7 @@ try {
 		':frete' => $frete,
 		':tipo_desconto' => $tipo_desconto,
 		':caixa' => $id_caixa,
+		':categoria' => fin_categoria_compra($pdo),
 	];
 	$ids_entrada = 0;
 	$ids_parcelas = [];
