@@ -6,20 +6,27 @@ require_once("../../conexao.php");
 require_once(__DIR__ . "/../seguranca.php");
 seguranca_exigir_login();
 
-// Captura os filtros enviados via POST
-$dataInicial = $_POST['dataInicial'];
-$dataFinal = $_POST['dataFinal'];
-$tipo_data = $_POST['tipo_data'];
-$atacadista = $_POST['atacadista'];
-$formaPGTO = $_POST['formaPGTO'];
-$filtro = $_POST['pago'];
-
-// Captura informações da sessão
+// Os filtros chegam pela URL (botão PDF de Contas a Receber) e são repassados
+// iguais para rel/receber.php, que aplica as mesmas regras da tela.
 $mostrar_registros = @$_SESSION['registros'];
 $id_usuario = @$_SESSION['id'];
-
-// Monta a URL com os filtros
-$url_pdf = $url_sistema . "painel/rel/receber.php?dataInicial=$dataInicial&dataFinal=$dataFinal&tipo_data=$tipo_data&atacadista=$atacadista&formaPGTO=$formaPGTO&pago=$filtro&mostrar_registros=$mostrar_registros&id_usuario=$id_usuario&token=" . seguranca_token_rel();
+$r = function ($k) { return (string) ($_REQUEST[$k] ?? ''); };
+$params = [
+    'card' => $r('card'),
+    'dataInicial' => $r('dataInicial'),
+    'dataFinal' => $r('dataFinal'),
+    'tipo_data' => $r('tipo_data'),
+    'cliente' => $r('cliente'),
+    'forma_pgto' => $r('forma_pgto'),
+    'tipo_conta' => $r('tipo_conta'),
+    'categoria' => $r('categoria'),
+    'centro' => $r('centro'),
+    'status' => $r('status'),
+    'mostrar_registros' => $mostrar_registros,
+    'id_usuario' => $id_usuario,
+    'token' => seguranca_token_rel(),
+];
+$url_pdf = $url_sistema . "painel/rel/receber.php?" . http_build_query($params);
 
 // Gera o PDF
 $html = file_get_contents($url_pdf);
@@ -52,6 +59,4 @@ $pdf->stream(
     array("Attachment" => false)
 );
 
-// Retorna a URL do PDF para o AJAX
-echo $url_pdf;
 ?>
