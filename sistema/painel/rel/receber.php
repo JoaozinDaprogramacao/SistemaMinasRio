@@ -7,60 +7,48 @@ require_once(__DIR__ . "/../seguranca.php");
 seguranca_exigir_login_ou_token();
 require_once("data_formatada.php");
 
-$dataInicial = $_GET['dataInicial'];
-$dataFinal = $_GET['dataFinal'];
-$pago = $_GET['pago'];
-$tipo_data = $_GET['tipo_data'];
-$atacadista = $_GET['atacadista']; // Novo filtro
-$formaPGTO = $_GET['formaPGTO']; // Novo filtro
-$mostrar_registros = $_GET['mostrar_registros'];
-$id_usuario = $_GET['id_usuario'];
+require_once(__DIR__ . "/../funcoes/financeiro.php");
+require_once(__DIR__ . "/../paginas/receber/filtros_sql.php");
 
-$mostrar_registros = $_GET['mostrar_registros'];
-$id_usuario = $_GET['id_usuario'];
+$mostrar_registros = (string) @$_GET['mostrar_registros'];
+$id_usuario = (int) @$_GET['id_usuario'];
 
-$dataInicialF = implode('/', array_reverse(@explode('-', $dataInicial)));
-$dataFinalF = implode('/', array_reverse(@explode('-', $dataFinal)));
+// Mesmos filtros da tela de Contas a Receber
+$fil = receber_filtros([
+	'card' => @$_GET['card'],
+	'dataInicial' => @$_GET['dataInicial'],
+	'dataFinal' => @$_GET['dataFinal'],
+	'tipo_data' => @$_GET['tipo_data'],
+	'cliente' => @$_GET['cliente'],
+	'forma_pgto' => @$_GET['forma_pgto'],
+	'tipo_conta' => @$_GET['tipo_conta'],
+	'categoria' => @$_GET['categoria'],
+	'centro' => @$_GET['centro'],
+	'status' => @$_GET['status'],
+], $mostrar_registros, $id_usuario);
+$dataInicial = $fil['dataInicial'];
+$dataFinal = $fil['dataFinal'];
+$tipo_data = $fil['tipo_data'];
 
-$texto_pago = "";
-if($pago == 'Sim'){
-	$texto_pago = ' PAGAS';
-}	
+$dataInicialF = implode('/', array_reverse(explode('-', $dataInicial)));
+$dataFinalF = implode('/', array_reverse(explode('-', $dataFinal)));
 
-if($pago == 'Não'){
-	$texto_pago = ' PENDENTES';
-}	
+$textos_situacao = [
+	'Vencidas' => ' VENCIDAS', 'AVencer' => ' A VENCER', 'Recebidas' => ' RECEBIDAS',
+	'aberto' => ' EM ABERTO', 'vencido' => ' VENCIDAS', 'parcial' => ' RECEBIDAS EM PARTE', 'pago' => ' RECEBIDAS',
+];
+$texto_pago = $textos_situacao[$fil['card']] ?? ($textos_situacao[$fil['status']] ?? '');
 
-if($pago == 'Vencidas'){
-	$texto_pago = ' VENCIDAS';
-}	
+$textos_tipo_data = ['vencimento' => 'Data de Vencimento', 'data_lanc' => 'Data de Lançamento', 'data_pgto' => 'Data de Recebimento'];
+$texto_tipo_data = $textos_tipo_data[$tipo_data];
 
-
-if($tipo_data == ""){
-	$tipo_data = "vencimento";
-}
-
-if($tipo_data == 'data_lanc'){
-	$texto_tipo_data = 'Data de Lançamento';
-}	
-
-if($tipo_data == 'data_pgto'){
-	$texto_tipo_data = 'Data de Pagamento';
-}	
-
-if($tipo_data == 'vencimento'){
-	$texto_tipo_data = 'Data de Vencimento';
-}	
-
-
-$datas = "";
-if($dataInicial == $dataFinal){
-	$datas = $dataInicialF;
-}else{
-	$datas = $dataInicialF.' à '.$dataFinalF;
-}
-
+$datas = ($dataInicial == $dataFinal) ? $dataInicialF : $dataInicialF.' à '.$dataFinalF;
 $texto_filtro = $texto_tipo_data.' : '.$datas;
+
+$nome_categoria_filtro = $fil['categoria'] ? (string) fin_q($pdo, "SELECT nome FROM categorias_receber WHERE id = ?", [$fil['categoria']])->fetchColumn() : '';
+if ($nome_categoria_filtro !== '') {
+	$texto_filtro .= ' | Categoria: '.$nome_categoria_filtro;
+}
 
 ?>
 
@@ -167,40 +155,7 @@ $total_pagasF = 0;
 $pendentes = 0;
 $pagas = 0;
 
-// Consulta base
-$sql = "SELECT * FROM receber WHERE 1";
-
-// Filtro por data e status de pagamento
-if ($mostrar_registros == 'Não') {
-    if ($pago == 'Vencidas') {
-        $sql .= " AND vencimento < curDate() AND pago != 'Sim' AND usuario_lanc = '$id_usuario'";
-    } else {
-        $sql .= " AND $tipo_data >= '$dataInicial' AND $tipo_data <= '$dataFinal' AND pago LIKE '%$pago%' AND usuario_lanc = '$id_usuario'";
-    }
-} else {
-    if ($pago == 'Vencidas') {
-        $sql .= " AND vencimento < curDate() AND pago != 'Sim'";
-    } else {
-        $sql .= " AND $tipo_data >= '$dataInicial' AND $tipo_data <= '$dataFinal' AND pago LIKE '%$pago%'";
-    }
-}
-
-// Filtro por atacadista
-if (!empty($atacadista)) {
-    $sql .= " AND cliente = '$atacadista'";
-}
-
-// Filtro por forma de pagamento
-if (!empty($formaPGTO)) {
-    $sql .= " AND forma_pgto = '$formaPGTO'";
-}
-
-// Ordenação
-$sql .= " ORDER BY id DESC";
-
-// Executar a consulta
-$query = $pdo->query($sql);
-$res = $query->fetchAll(PDO::FETCH_ASSOC);
+$res = fin_q($pdo, "SELECT t.* {$fil['from']} {$fil['where_card']} {$fil['ordem']}", $fil['params'])->fetchAll(PDO::FETCH_ASSOC);
 $linhas = @count($res);
 
 if($linhas > 0){
@@ -225,7 +180,8 @@ for($i=0; $i<$linhas; $i++){
 	$subtotal = $res[$i]['subtotal'];
 	$usuario_lanc = $res[$i]['usuario_lanc'];
 	$usuario_pgto = $res[$i]['usuario_pgto'];
-	$pago = $res[$i]['pago'];
+	$pago = $res[$i]['pago'] ?: 'Não';
+	$valor_restante = $res[$i]['valor_restante'] ?? $valor;
 
 	$vencimentoF = implode('/', array_reverse(@explode('-', $vencimento)));
 	$data_pgtoF = implode('/', array_reverse(@explode('-', $data_pgto)));
@@ -289,7 +245,7 @@ if(@count($res2) > 0){
 $query2 = $pdo->query("SELECT * FROM clientes where id = '$cliente'");
 $res2 = $query2->fetchAll(PDO::FETCH_ASSOC);
 if(@count($res2) > 0){
-	$nome_cliente = $res2[0]['nome'];
+	$nome_cliente = fin_e($res2[0]['nome']);
 }else{
 	$nome_cliente = 'Sem Registro';
 }
@@ -299,6 +255,12 @@ if($pago == 'Sim'){
 	$classe_pago = 'verde.jpg';
 	$pagas += 1;
 	$total_pagas += $subtotal;
+}else if($pago == 'Parcial'){
+	// Recebida em parte: o já recebido conta em pagas e só o que falta em pendentes
+	$classe_pago = 'vermelho.jpg';
+	$pendentes += 1;
+	$total_pendentes += $valor_restante;
+	$total_pagas += max(0, $subtotal - $valor_restante);
 }else{
 	$classe_pago = 'vermelho.jpg';
 	$pendentes += 1;
@@ -362,7 +324,7 @@ $taxa_conta = $taxa_pgto * $valor / 100;
       <tr>
 <td style="width:22%">
 <img style="margin-top: 0px" src="<?php echo $url_sistema ?>painel/images/<?php echo $classe_pago ?>" width="8px">
-	<?php echo $descricao ?></td>
+	<?php echo fin_e($descricao) ?></td>
 <td style="width:10%">R$ <?php echo $valor_finalF ?></td>
 <td style="width:17%"><?php echo $nome_cliente ?></td>
 <td style="width:12%"><?php echo $vencimentoF ?></td>

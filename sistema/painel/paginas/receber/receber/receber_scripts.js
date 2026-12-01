@@ -335,12 +335,21 @@ function tipoData(tipo) {
 
 $(document).on('click', '#relatorio', function (e) {
     e.preventDefault();
-    var url = 'rel/receber_class.php?dataInicial=' + $('#dataInicial').val() +
-        '&dataFinal=' + $('#dataFinal').val() +
-        '&tipo_data=' + $('#tipo_data').val() +
-        '&atacadista=' + $('#atacadista').val() +
-        '&formaPGTO=' + $('#formaPGTO').val() +
-        '&tipo_data=' + ($('#filtrar_por').val() || 'vencimento');
+    // Mesmos filtros da lista (inclusive o card clicado)
+    var card = $('#tipo_data_filtro').val() || '';
+    if (card === 'Todas') card = '';
+    var url = 'rel/receber_class.php?' + $.param({
+        card: card,
+        dataInicial: $('#dataInicial').val(),
+        dataFinal: $('#dataFinal').val(),
+        tipo_data: $('#filtrar_por').val() || 'vencimento',
+        cliente: $('#atacadista').val(),
+        forma_pgto: $('#formaPGTO').val(),
+        tipo_conta: $('#tipo_conta').val(),
+        categoria: $('#categoria_filtro').val(),
+        centro: $('#centro_filtro').val(),
+        status: $('#status_filtro').val()
+    });
     window.open(url, '_blank');
 });
 
